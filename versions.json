@@ -1,0 +1,12 @@
+{
+  "php_exts_windows": {
+    "apcu": "5.1.28",
+    "igbinary": "3.2.16",
+    "imagick": "3.8.1",
+    "pcov": "1.0.12",
+    "redis": "6.3.0",
+    "xdebug": "3.5.3",
+    "opentelemetry": "1.4.2",
+    "mongodb": "2.5.5"
+  }
+}

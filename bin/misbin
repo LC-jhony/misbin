@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# misbin: instala y actualiza programas desde su fuente oficial (Linux y macOS).
+#   misbin add <programa[@línea]...>    añade a tu lista e instala
+#   misbin remove <programa...>         quita de la lista y borra su carpeta
+#   misbin update [programa...]         actualiza (sin nombres: tu lista)
+#   misbin check                        muestra qué hay nuevo
+#   misbin list                         disponibles e instalados
+#   misbin rollback <programa>          vuelve a la versión anterior
+#   misbin hold | unhold <programa>     congela o libera su versión
+#   misbin auto | auto-off              actualización diaria
+set -euo pipefail
+
+ROOT="${MISBIN_HOME:-$HOME/.local/share/misbin}"
+BIN="${MISBIN_BIN:-$HOME/.local/bin}"
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/misbin"
+CONF="$CFG/programs"; HOLD="$CFG/hold"
+SELF="$(readlink -f "$0")"
+APP="$(dirname "$(dirname "$SELF")")"
+for f in "$APP"/lib/*.sh "$APP"/packages/*.sh; do . "$f"; done
+
+OS="${MISBIN_OS:-}"
+[[ -n $OS ]] || case "$(uname -s)" in Linux) OS=linux ;; Darwin) OS=macos ;; *) die "en Windows usa windows/misbin.ps1" ;; esac
+case "$(uname -m)" in
+  x86_64) ARCH=amd64; NARCH=x64 ;;
+  aarch64|arm64) ARCH=arm64; NARCH=arm64 ;;
+  *) die "arquitectura no soportada" ;;
+esac
+
+DIRECT="node go rust cloudflared meilisearch typesense rustfs mongodb laravel wp"
+SYS="php postgres redis mysql $PG_EXTS php-exts"
+for e in $PHP_EXTS; do SYS="$SYS php-$e"; done
+if [[ $OS == linux ]]; then DIRECT="$DIRECT valkey mariadb"; else SYS="$SYS valkey mariadb"; fi
+
+known() { [[ " $DIRECT $SYS " == *" $1 "* ]]; }
+is_sys() { [[ " $SYS " == *" $1 "* ]]; }
+selected() { if [[ -f $CONF ]]; then cat "$CONF"; else printf '%s\n' node go cloudflared meilisearch; fi; }
+held() { [[ -f $HOLD ]] && grep -qx "$1" "$HOLD"; }
+parse() {   # nombre@línea -> NAME, LINE
+  NAME="${1%%@*}"; LINE=""
+  [[ $1 == *@* ]] && LINE="${1#*@}"
+  known "$NAME" || die "programa desconocido en este sistema: $NAME"
+  [[ -z $LINE || $LINE =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "línea no válida: $LINE"
+}
+
+# En programas con datos no se salta de versión sin que lo pidas
+guard() {
+  local n=0 old="${2#v}" new="${VER#v}"
+  case "$1" in meilisearch) n=2 ;; typesense|valkey) n=1 ;; esac
+  ((n)) && [[ -n $old && ${MISBIN_MAJOR:-0} != 1 ]] || return 0
+  [[ "$(cut -d. -f1-$n <<<"$old")" == "$(cut -d. -f1-$n <<<"$new")" ]] ||
+    die "$1 $VER es un salto de versión: respalda tus datos y repite con MISBIN_MAJOR=1"
+}
+
+update_one() {
+  local name dir tmp old d
+  parse "$1"; name="$NAME"; dir="$ROOT/$name"
+  if held "$name"; then echo "$name: retenido"; return; fi
+  if [[ $name == rust ]]; then rust_update; return; fi
+  if is_sys "$name"; then sys_update "$name" "$LINE"; return; fi
+  "resolve_$name"
+  [[ "$VER" =~ ^[A-Za-z0-9._-]+$ && "$VER" != .* && "$VER" != null ]] || die "$name: versión no válida"
+  [[ "$URL" == https://* && ( "$SHA" =~ ^[0-9a-f]{64}$ || $SHA == md5-interno ) ]] || die "$name $VER: sin descarga o sin checksum, no instalo"
+  old="$(current "$name")"
+  mkdir -p "$dir" "$BIN"
+  if [[ "$old" == "$VER" ]]; then expose "$name"; echo "$name $VER: al día"; return; fi
+  guard "$name" "$old"
+  if [[ ! -d "$dir/$VER" ]]; then
+    tmp="$(mktemp -d "$dir/.tmp.XXXXXX")"
+    trap "rm -rf '$tmp'" EXIT
+    get -o "$tmp/dl" "$URL"; verify "$tmp/dl"
+    mkdir "$tmp/out"; unpack "$tmp/dl" "$tmp/out"
+    mv "$tmp/out" "$dir/$VER"
+  fi
+  [[ -z "$old" ]] || link "$dir/$old" "$dir/previous"
+  link "$dir/$VER" "$dir/current"
+  expose "$name"
+  for d in "$dir"/*/; do
+    d="${d%/}"
+    [[ -L $d || ${d##*/} == "$VER" || ${d##*/} == "$old" ]] || rm -rf "$d"
+  done
+  echo "$name: ${old:-nada} -> $VER"
+}
+
+check_one() {
+  local old
+  parse "$1"
+  if [[ $NAME == rust ]] || is_sys "$NAME"; then echo "$NAME: lo gestiona el sistema o rustup"; return; fi
+  "resolve_$NAME"; old="$(current "$NAME")"
+  if [[ $old == "$VER" ]]; then echo "$NAME $VER: al día"; else echo "$NAME: ${old:-no instalado} -> $VER disponible"; fi
+}
+
+run_each() { local a="$1" p failed=0; shift; for p; do "$SELF" "$a" "$p" || failed=1; done; return $failed; }
+lock() {
+  mkdir -p "$ROOT" "$CFG"
+  if command -v flock >/dev/null; then exec 9>"$ROOT/.lock"; flock -n 9 || die "ya hay una operación en curso"
+  else mkdir "$ROOT/.lockdir" 2>/dev/null || die "operación en curso (si no, borra $ROOT/.lockdir)"; trap 'rmdir "$ROOT/.lockdir"' EXIT; fi
+}
+without() { grep -vE "^$1(@.*)?$" "$2" || true; }
+
+auto_on() {
+  if [[ $OS == macos ]]; then
+    local f="$HOME/Library/LaunchAgents/local.misbin.plist"
+    mkdir -p "${f%/*}"
+    cat >"$f" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>local.misbin</string>
+<key>ProgramArguments</key><array><string>$SELF</string><string>update</string></array>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>
+</dict></plist>
+PLIST
+    launchctl unload "$f" 2>/dev/null || true; launchctl load "$f"
+  else
+    local u="$HOME/.config/systemd/user"; mkdir -p "$u"
+    printf '[Unit]\nDescription=misbin update\n[Service]\nType=oneshot\nExecStart="%s" update\n' "$SELF" >"$u/misbin.service"
+    printf '[Unit]\nDescription=misbin diario\n[Timer]\nOnCalendar=daily\nPersistent=true\nRandomizedDelaySec=1h\n[Install]\nWantedBy=timers.target\n' >"$u/misbin.timer"
+    systemctl --user daemon-reload; systemctl --user enable --now misbin.timer
+  fi
+  echo "actualización diaria activada"
+}
+auto_off() {
+  if [[ $OS == macos ]]; then local f="$HOME/Library/LaunchAgents/local.misbin.plist"; launchctl unload "$f"; rm "$f"
+  else systemctl --user disable --now misbin.timer; fi
+  echo "desactivada"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  add)
+    (($#)) || die "indica qué programas"
+    for p; do parse "$p"; done
+    lock; selected >"$CONF.new"
+    for p; do without "${p%%@*}" "$CONF.new" >"$CONF.tmp"; echo "$p" >>"$CONF.tmp"; mv "$CONF.tmp" "$CONF.new"; done
+    sort -u "$CONF.new" >"$CONF"; rm "$CONF.new"
+    run_each _one "$@" ;;
+  remove)
+    (($#)) || die "indica qué programas"
+    lock; selected >"$CONF.new"; mv "$CONF.new" "$CONF"
+    for p; do
+      parse "$p"
+      without "$NAME" "$CONF" >"$CONF.tmp"; mv "$CONF.tmp" "$CONF"
+      for l in "$BIN"/*; do [[ -L $l && "$(readlink "$l")" == "$ROOT/$NAME/"* ]] && rm -f "$l"; done
+      rm -rf "${ROOT:?}/$NAME"
+      echo "$NAME: quitado de misbin (apt, brew o rustup se desinstalan con esas herramientas)"
+    done ;;
+  update) lock; (($#)) || set -- $(selected); run_each _one "$@" ;;
+  check) run_each _check $(selected) ;;
+  list)
+    echo "Descarga directa: $DIRECT"
+    echo "Gestor del sistema: $SYS"
+    echo "Tu lista: $(selected | tr '\n' ' ')"
+    for p in $DIRECT; do v="$(current "$p")"; [[ -z $v ]] || echo "  $p $v"; done ;;
+  rollback)
+    lock; parse "${1:?falta el programa}"; d="$ROOT/$NAME"
+    [[ -L "$d/previous" ]] || die "no hay versión anterior"
+    now="$(readlink "$d/current")"; prev="$(readlink "$d/previous")"
+    link "$prev" "$d/current"; link "$now" "$d/previous"
+    echo "$NAME -> ${prev##*/} (usa hold para que no vuelva a subir)" ;;
+  hold|unhold)
+    lock; parse "${1:?falta el programa}"; touch "$HOLD"
+    without "$NAME" "$HOLD" >"$HOLD.tmp"
+    [[ $cmd == hold ]] && echo "$NAME" >>"$HOLD.tmp"
+    mv "$HOLD.tmp" "$HOLD"; echo "$NAME: $cmd" ;;
+  auto) auto_on ;;
+  auto-off) auto_off ;;
+  _one) update_one "$1" ;;
+  _check) check_one "$1" ;;
+  _pecl) pecl_install "$1" ;;
+  *) sed -n '2,10p' "$SELF" ;;
+esac

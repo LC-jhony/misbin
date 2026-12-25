@@ -1,0 +1,44 @@
+# Solo comprueba. No compila, no empaqueta y no crea releases.
+name: Check
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash -n bin/misbin lib/*.sh packages/*.sh install.sh
+      - run: bash tests/run.sh
+      - name: Comprobar las fuentes reales
+        run: |
+          failed=0
+          for p in node go cloudflared meilisearch typesense rustfs mongodb laravel wp; do
+            bash bin/misbin _check "$p" || failed=1
+          done
+          exit $failed
+  windows:
+    runs-on: windows-2025
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pruebas
+        shell: powershell
+        run: ./tests/run.ps1
+      - name: Comprobar las fuentes reales
+        shell: powershell
+        run: |
+          ./windows/misbin.ps1 add node go php cloudflared wp
+          ./windows/misbin.ps1 check
