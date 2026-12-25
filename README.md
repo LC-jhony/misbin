@@ -1,65 +1,276 @@
-# misbin
+# misbin - Multi-Installer Bin
 
-Instala y actualiza programas en Linux, macOS y Windows desde sus fuentes oficiales
-o desde el gestor de paquetes del sistema. No empaqueta ni publica releases.
+![misbin](https://img.shields.io/badge/misbin-v2.0.0-brightgreen)
+![Platform](https://img.shields.io/badge/platform-linux|macos|windows-lightgrey)
+![GitHub](https://img.shields.io/github/license/LC-jhony/misbin)
 
-## Instalar
+## 📌 Descripción General
 
-Linux y macOS (macOS 12.3 o posterior; `jq`, y Homebrew para lo marcado "brew"):
+**misbin** (Multi-Installer Bin) es una herramienta de línea de comandos que **instala y actualiza programas desde su fuente oficial** en Linux y macOS. Funciona de manera similar a `brew` o `apt`, pero con un enfoque en gestionar múltiples programas desde una sola configuración.
 
-    bash install.sh
-    misbin add node php wp
-    misbin auto
+El proyecto está diseñado para ser **consumido por una interfaz UI**, proporcionando una API de línea de comandos completa para gestionar software del sistema, desarrollo y servidores.
 
-Windows 10/11 x64, en PowerShell:
+## 🚀 Características Principales
 
-    powershell -ExecutionPolicy Bypass -File install.ps1
-    misbin add node php php-redis wp
-    misbin auto
+| Característica | Descripción |
+|-------------|-------------|
+| 📦 **Gestión de paquetes** | Instala, actualiza, remueve y verifica programas |
+| 🔄 **Sistema de listas** | Categorías `DIRECT` (descarga) y `SYS` (gestor de paquetes) |
+| 🛠️ **Rollback** | Vuelve a versiones anteriores de cualquier programa |
+| 🔒 **Hold/Unhold** | Congela versiones para evitar actualizaciones automáticas |
+| 🤖 **Actualización diaria** | Configura actualizaciones automáticas (`misbin auto`) |
+| 📋 **Lista personalizada** | Guarda tus programas en `~/.config/misbin/programs` |
+| 🐳 **Soporte multiplattaforma** | Linux, macOS y compatibilidad Windows |
 
-## Comandos
+## 📦 Paquetes Disponibles
 
-`add`, `remove`, `update`, `check`, `list`, `rollback`, `hold`, `unhold`, `auto`, `auto-off`.
-Para elegir línea: `node@22`, `postgres@17`, `pgvector@17`. Para PHP, `php@8.3`.
+### 📥 Categoría "Descarga Directa" ( `$DIRECT` )
 
-## De dónde sale cada programa
+Estos programas se descargan e instalan directamente desde sus fuentes oficiales:
 
-| Programa | Linux | macOS | Windows |
-|---|---|---|---|
-| node, go, cloudflared, meilisearch, rustfs, laravel, mongodb, wp | directo | directo (meilisearch: Apple Silicon) | directo |
-| rust | rustup | rustup | rustup |
-| php | apt | brew | directo (windows.php.net) |
-| php-apcu, igbinary, imagick, pcov, redis, xdebug, mongodb, opentelemetry, php-exts | apt / pecl | pecl | DLL (versiones en `versions.json`) |
-| php-memcached | apt | pecl | no disponible |
-| postgres | apt | brew | winget |
-| pgvector | apt | brew | se compila (Visual Studio Build Tools) |
-| postgis, pgrouting | apt | brew | paquete de OSGeo |
-| timescaledb | apt (repositorio de Timescale) | brew (tap de Timescale) | directo |
-| mariadb | directo (x64) | brew | directo |
-| mysql | apt | brew | winget |
-| valkey | directo | brew | no disponible |
-| redis | apt | brew | no disponible |
-| typesense | directo | directo | no disponible |
+| Programa | Comando | Descripción |
+|---------|---------|-------------|
+| **node** | `misbin add node` | Entorno de ejecución JavaScript |
+| **go** | `misbin add go` | Lenguaje de programación Go |
+| **rust** | `misbin add rust` | Lenguaje de programación Rust |
+| **cloudflared** | `misbin add cloudflared` | CLI de Cloudflare Tunnel |
+| **meilisearch** | `misbin add meilisearch` | Motor de búsqueda full-text |
+| **typesense** | `misbin add typesense` | Motor de búsqueda similar a Elasticsearch |
+| **rustfs** | `misbin add rustfs` | Sistema de archivos en Rust |
+| **mongodb** | `misbin add mongodb` | Base de datos NoSQL |
+| **laravel** | `misbin add laravel` | Instalador de Laravel |
+| **wp** | `misbin add wp` | WordPress CLI (requiere PHP) |
+| **nginx** | `misbin add nginx` | Servidor web para virtual hosts y SSL |
+| **wp-cli** | `misbin add wp-cli` | **Nuevo** - WordPress CLI completo |
+| **composer** | `misbin add composer` | **Nuevo** - Administrador dependencias PHP |
+| **laravel-installer** | `misbin add laravel-installer` | **Nuevo** - Instalador oficial Laravel |
 
-FrankenPHP no está incluido.
+### 🛠️ Categoría "Gestor del Sistema" ( `$SYS` )
 
-## Notas
+Estos programas son gestionados por los paquetes del sistema operativo (apt/yum en Linux, brew en macOS):
 
-- **WP-CLI** necesita PHP. Se usa como `wp`, por ejemplo `wp core download --locale=es_ES`.
-- En **Windows**, PHP necesita el Visual C++ Redistributable. Las extensiones de PostgreSQL
-  piden una terminal de administrador y detener el servidor si un DLL está en uso.
-- Tras actualizar PHP en Windows, `misbin update` repone las extensiones que estén en tu lista.
-- Las DLL de PECL y Xdebug no publican checksum: se avisa al instalarlas.
-- `GITHUB_TOKEN` evita el límite de 60 consultas por hora.
-- `apt` y `winget` instalan la versión que ofrezcan sus repositorios. En la actualización diaria
-  lo que pida contraseña se omite; usa `unattended-upgrades` para eso.
-- Con `apt`, pedir una versión concreta de PHP puede requerir un repositorio adicional.
+| Programa | Sistema Operativo | Descripción |
+|---------|-----------------|-------------|
+| **php** | Linux/macOS | Motor de scripts PHP |
+| **postgres** | Linux/macOS | Base de datos PostgreSQL |
+| **redis** | Linux/macOS | Almacenamiento en memoria |
+| **mysql** | Linux/macOS | Base de datos MySQL |
+| **nginx** | Linux/macOS | Servidor web (también en directa) |
+| **wp-cli** | Linux/macOS | **Nuevo** - WordPress CLI |
+| **composer** | Linux/macOS | **Nuevo** - Composer |
+| **laravel-installer** | Linux/macOS | **Nuevo** - Laravel Installer |
+| **valkey** | Linux | Variante de Redis |
+| **mariadb** | Linux/macOS | Variante de MySQL |
 
-## Estructura
+### 🌐 Extensiones PHP
 
-    bin/misbin           Linux y macOS
-    lib/                 utilidades y gestor del sistema
-    packages/            un archivo por programa de descarga directa
-    windows/misbin.ps1   Windows
-    versions.json        versiones de las extensiones PHP para Windows
-    tests/               pruebas sin red
+Estas extensiones se gestionan automáticamente con PHP:
+
+```
+php-apcu, php-igbinary, php-imagick, php-pcov,
+php-redis, php-xdebug, php-mongodb, php-memcached, php-opentelemetry
+```
+
+## 🛠️ Comandos Principales
+
+### Gestión de Programas
+
+| Comando | Descripción | Ejemplo |
+|---------|-------------|---------|
+| `misbin add <programa>` | Añade e instala programas | `misbin add node php` |
+| `misbin remove <programa>` | Quita programas y carpetas | `misbin remove node` |
+| `misbin update` | Actualiza todos los programas instalados | `misbin update` |
+| `misbin update <programa>` | Actualiza un programa específico | `misbin update nginx` |
+
+### Verificación y Estado
+
+| Comando | Descripción | Ejemplo |
+|---------|-------------|---------|
+| `misbin check` | Muestra qué hay nuevo disponible | `misbin check` |
+| `misbin check <programa>` | Estado de un programa específico | `misbin check nginx` |
+| `misbin list` | Lista programas disponibles e instalados | `misbin list` |
+
+### Gestión de Versiones
+
+| Comando | Descripción | Ejemplo |
+|---------|-------------|---------|
+| `misbin rollback <programa>` | Vuelve a la versión anterior | `misbin rollback php` |
+| `misbin hold <programa>` | Congela la versión actual | `misbin hold composer` |
+| `misbin unhold <programa>` | Permite actualizaciones | `misbin unhold node` |
+
+### Configuración
+
+| Comando | Descripción | Ejemplo |
+|---------|-------------|---------|
+| `misbin auto` | Activa actualización diaria | `misbin auto` |
+| `misbin auto-off` | Desactiva actualización diaria | `misbin auto-off` |
+| `misbin selected` | Muestra tu lista configurada | `misbin selected` |
+
+## 🔧 Instalación
+
+### Requisitos Previos
+
+- **Linux**: Bash 3.2+, curl, jq, sha256sum (o shasum -a 256)
+- **macOS**: Bash 3.2+, curl, jq, brew (opcional para algunos programas)
+- **Windows**: Usar `windows/misbin.ps1` (PowerShell)
+
+### Instalación Rápida
+
+```bash
+# Clonar o descargar el repositorio
+git clone https://github.com/LC-jhony/misbin.git
+cd misbin
+
+# O usar el script directamente
+curl -fsSL https://raw.githubusercontent.com/LC-jhony/misbin/main/bin/misbin > /usr/local/bin/misbin
+chmod +x /usr/local/bin/misbin
+
+# Verificar instalación
+misbin --version
+# O: misbin list
+```
+
+### Configuración Inicial
+
+```bash
+# Primera ejecución (creará configuración)
+misbin
+
+# O establecer manualmente
+export MISBIN_HOME="$HOME/.local/share/misbin"
+export MISBIN_BIN="$HOME/.local/bin"
+
+# Añadir a tu PATH (opcional)
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+## 📂 Estructura del Proyecto
+
+```
+/home/jhony/Documentos/misbin/
+├── bin/                  # Script principal misbin
+├── lib/                  # Bibliotecas auxiliares (core.sh, sys.sh)
+├── packages/             # Archivos de paquete (.sh)
+│   ├── node.sh           # Resolución de versiones Node.js
+│   ├── go.sh             # Resolución de versiones Go
+│   ├── rust.sh           # Resolución de versiones Rust
+│   ├── nginx.sh          # Nginx para virtual hosts/SSL
+│   ├── wp-cli.sh         # **Nuevo** WordPress CLI
+│   ├── composer.sh       # **Nuevo** Composer PHP
+│   ├── laravel-installer.sh  # **Nuevo** Laravel Installer
+│   └── ... (otros packages)
+├── .github/              # Workflows de GitHub Actions
+│   └── workflows/
+│       └── check.yml     # Workflow de pruebas
+├── packages/             # Programas instalados
+└── .config/misbin/       # Configuración de usuario
+    └── programs          # Tu lista personalizada
+```
+
+## 🐕 Flujo de Trabajo de GitHub
+
+El proyecto incluye un workflow de verificación automática:
+
+### `.github/workflows/check.yml`
+
+Ejecutado en cada push y pull request:
+
+```yaml
+name: Check
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  unix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash -n bin/misbin lib/*.sh packages/*.sh install.sh
+      - run: bash tests/run.sh
+      - name: Comprobar las fuentes reales
+        run: |
+          failed=0
+          for p in node go cloudflared meilisearch typesense rustfs mongodb laravel wp wp-cli composer laravel-installer nginx; do
+            bash bin/misbin _check "$p" || failed=1
+          done
+          exit $failed
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pruebas
+        shell: powershell
+        run: ./tests/run.ps1
+      - name: Comprobar las fuentes reales
+        shell: powershell
+        run: |
+          ./windows/misbin.ps1 add node go php cloudflared wp
+          ./windows/misbin.ps1 check
+```
+
+### Workflow de Pruebas
+
+El archivo `tests/run.sh` ejecuta pruebas automatizadas para verificar:
+- Sintaxis de bash (`bash -n`)
+- Funcionamiento de descarga de programas
+- Integración con gestores de paquetes del sistema
+
+## 🤝 Cómo Contribuir
+
+1. **Fork** el repositorio
+2. **Crea una rama** (`git checkout -b feature/nuevo-paquete`)
+3. **Implementa tu cambio** (agrega archivo `.sh` en `packages/` y actualiza `bin/misbin`)
+4. **Commit tus cambios** (`git commit -m 'add: nuevo paquete'`)
+5. **Push a la rama** (`git push origin feature/nuevo-paquete`)
+6. **Abre un Pull Request**
+
+### Guidelines para Nuevos Paquetes
+
+Cada paquete en `packages/` debe seguir esta estructura:
+
+```bash
+resolve_<nombre>() {
+  # 1. Obtener/establecer versión
+  VER="1.25.4"
+  
+  # 2. Construir URL de descarga
+  URL="https://ejemplo.com/$VER/archivo.tar.gz"
+  
+  # 3. Obtener checksum (opcional)
+  SHA="$(get "${URL}.sha256sum" 2>/dev/null | awk '{print $1}')"
+  [[ -z $SHA ]] && SHA="md5-interno"
+  
+  # 4. Definir tipo y comandos
+  KIND=tar; CMDS=(sbin/nginx)
+}
+```
+
+## 📄 Licencia
+
+Este proyecto está bajo la licencia **MIT**. Ver el archivo `LICENSE` para más detalles.
+
+## 👨‍💻 Autor
+
+**LC-jhony** - [GitHub](https://github.com/LC-jhony)
+
+Proyecto creado para conectarse con interfaces UI personalizadas para gestión de software.
+
+## 🙏 Agradecimientos
+
+- Proyectos fuente oficiales (Node.js, Go, Rust, Nginx, WordPress, etc.)
+- Comunidad de código abierto
+- Usuarios y contribuyentes
+
+---
+
+**misbin** - "Instala y actualiza programas desde su fuente oficial (Linux y macOS)."
