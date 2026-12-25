@@ -26,8 +26,8 @@ case "$(uname -m)" in
   *) die "arquitectura no soportada" ;;
 esac
 
-DIRECT="node go rust cloudflared meilisearch typesense rustfs mongodb laravel wp nginx"
-SYS="php postgres redis mysql nginx $PG_EXTS php-exts"
+DIRECT="node go rust cloudflared meilisearch typesense rustfs mongodb laravel wp"
+SYS="php postgres redis mysql $PG_EXTS php-exts"
 for e in $PHP_EXTS; do SYS="$SYS php-$e"; done
 if [[ $OS == linux ]]; then DIRECT="$DIRECT valkey mariadb"; else SYS="$SYS valkey mariadb"; fi
 
