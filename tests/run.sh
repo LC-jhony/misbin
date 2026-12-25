@@ -9,11 +9,15 @@ tar -C "$t/src" -czf "$t/go.tgz" go
 cat >"$t/fake/curl" <<'FAKE'
 #!/usr/bin/env bash
 out=; url="${@: -1}"; while (($#)); do [[ $1 == -o ]] && out=$2; shift; done
-v="$(cat "$T/ver")"; sum="$(sha256sum "$T/go.tgz" | cut -d' ' -f1)"
+v="$(cat "$T/ver")"
+if command -v sha256sum >/dev/null; then sum="$(sha256sum "$T/go.tgz")"; else sum="$(shasum -a 256 "$T/go.tgz")"; fi
+sum="${sum%% *}"
 [[ -f $T/bad ]] && sum="$(printf '0%.0s' {1..64})"
 case "$url" in
-  *mode=json*) a=amd64; [[ $(uname -m) == aarch64 ]] && a=arm64
-    echo "[{\"version\":\"$v\",\"files\":[{\"filename\":\"$v.linux-$a.tar.gz\",\"sha256\":\"$sum\"}]}]" ;;
+  *mode=json*)   # el mismo sistema y arquitectura que pedirá misbin
+    o=linux; [[ $(uname -s) == Darwin ]] && o=darwin
+    a=amd64; case "$(uname -m)" in aarch64|arm64) a=arm64 ;; esac
+    echo "[{\"version\":\"$v\",\"files\":[{\"filename\":\"$v.$o-$a.tar.gz\",\"sha256\":\"$sum\"}]}]" ;;
   *) cp "$T/go.tgz" "$out" ;;
 esac
 FAKE
